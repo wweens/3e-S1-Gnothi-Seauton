@@ -192,6 +192,152 @@ h2{font-family:Georgia,serif;font-size:2rem;margin:14px 0 12px;color:var(--accen
 <div class="toast" id="toast"></div>
 <footer class="footer">Gnôthi Seauton — Capsule temporelle • M. Weens</footer>
 <script>
+// Accès privé par le Bureau. Le mode normal de cette page reste autonome.
+const espaceEleve = new URLSearchParams(location.search).get("espace")==="eleve";
+function relierBrouillon(){
+ const origine="https://je-taime-maman-quiz-lecture.wweens.chatgpt.site";
+ const attendu="/3e-S1-Gnothi-Seauton/capsule.html";
+ const capsule=!!document.getElementById("draftNotice");
+ const piece=document.getElementById("bookPick");
+ const zone=document.createElement("div");
+ zone.setAttribute("role","status");
+ zone.setAttribute("aria-live","polite");
+ zone.id="liaisonBureau";
+ zone.style.cssText="position:relative;z-index:5;display:block;padding:10px 15px;text-align:center;background:#123d3a;color:#fff4d8;font:600 15px/1.5 system-ui,sans-serif";
+ document.querySelector(".topbar").after(zone);
+ zone.classList.add("horsCopie");
+ document.querySelector(".topbar .back")?.remove();
+ const rappel=capsule?"Pour la rendre, clique sur « Envoyer à M. Weens ».":"Pour le rendre, clique sur « Rendre mon carnet à M. Weens ».";
+ function annonce(texte,alerte=false){
+   zone.style.background=alerte?"#762f22":"#123d3a";
+   zone.textContent=texte;
+   if(capsule)draftMessage(texte);
+   else status(texte);
+ }
+ function bloquer(texte){
+   document.body.inert=true;
+   annonce(texte,true);
+ }
+ document.body.inert=true;
+ document.querySelectorAll("input,textarea").forEach(e=>e.autocomplete="off");
+ annonce("Ouverture de ton brouillon…");
+ if(parent===window||location.pathname!==attendu){bloquer("Ouvre ce travail depuis ton Espace élève.");return}
+ const {port1:port,port2}=new MessageChannel();
+ let ouvert=false,depart=false,modification=false,enCours=false,attente,effacement=false,confirmation=false;
+ const envoyer=(type,details={})=>port.postMessage({type,...details});
+ const delai=setTimeout(()=>{if(!ouvert)bloquer("Brouillon indisponible. Rouvre cette activité depuis ton Espace élève.")},25000);
+ let identite={};
+ function appliquerIdentite(){
+  for(const k of ["nom","prenom","classe"]){
+   const el=document.querySelector('[data-key="'+k+'"]');
+   if(el&&typeof identite[k]==="string"&&identite[k]){
+     el.value=identite[k];state.fields[k]=el.value;el.readOnly=true;
+   }
+  }
+ }
+ function vider(){
+  for(const el of document.querySelectorAll("[data-key]"))el.value="";
+  for(const box of document.querySelectorAll(".upload,[data-image-key]")){
+    box.classList.remove("has-image");
+    const img=box.querySelector("img");
+    if(img){img.removeAttribute("src");delete img.dataset.cover}
+    const f=box.querySelector('input[type="file"]');if(f)f.value="";
+  }
+  state.images={};state.fields={};
+  if(!capsule){setRating(0,false);setMood(0,false)}
+  if(typeof setType==="function")setType("",false);
+  if(typeof refreshYT==="function")document.querySelectorAll(".ytrow").forEach(row=>{refreshYT(row);row.querySelector(".ytinput").title=""});
+  if(piece){piece.value="";state.ouvrage=0;document.getElementById("dramaturgeRef").hidden=true}
+  appliquerIdentite();
+ }
+ function valider(raw){
+  if(raw===null)return null;
+  if(typeof raw!=="string")throw new Error();
+  const data=JSON.parse(raw);
+  if(!data||typeof data!=="object"||Array.isArray(data))throw new Error();
+  const champs=data.fields,images=data.images;
+  for(const obj of [champs,images]){
+    if(!obj||typeof obj!=="object"||Array.isArray(obj)||Object.values(obj).some(v=>typeof v!=="string"))throw new Error();
+  }
+  if(Object.values(images).some(v=>!/^data:image\/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/=\r\n]+$/i.test(v)))throw new Error();
+  const propre={fields:champs,images};
+  if(!capsule){propre.rating=Number(data.rating)||0;propre.mood=Number(data.mood)||0}
+  if(typeof setType==="function")propre.type=typeof data.type==="string"?data.type:"";
+  if(piece)propre.ouvrage=Number.isInteger(data.ouvrage)?data.ouvrage:0;
+  return JSON.stringify(propre);
+ }
+ function signaler(){
+   if(!ouvert||effacement)return;
+   if(!modification)envoyer("modifie");
+   modification=true;
+ }
+ function transmettre(valeur){
+   if(enCours){attente=valeur;return}
+   enCours=true;envoyer("sauver",{valeur});
+ }
+ function enregistrer(manuel){
+   if(!ouvert||effacement)return false;
+   if(!capsule){clearTimeout(timer);timer=null}else{clearTimeout(window.__saveTimer);window.__saveTimer=null}
+   collect();
+   signaler();confirmation=confirmation||manuel;
+   annonce("Enregistrement du brouillon…");
+   transmettre(JSON.stringify(state));
+   return true;
+ }
+ function effacer(){
+   if(!ouvert||effacement||!confirm("Effacer le contenu de ce carnet dans ton Espace élève ?"))return;
+   clearTimeout(timer);timer=null;
+   signaler();effacement=true;document.body.inert=true;
+   annonce("Effacement du brouillon…");transmettre(null);
+ }
+ function reponse(ok){
+   if(!enCours)return;
+   enCours=false;
+   if(attente!==undefined){const contenu=attente;attente=undefined;transmettre(contenu);return}
+   const supprimer=effacement;
+   if(supprimer){effacement=false;document.body.inert=false;if(ok)vider()}
+   if(!ok){
+     const erreur=supprimer?"Effacement non confirmé.":"Sauvegarde non confirmée. Réessaie avec « Enregistrer » ou garde une copie avant de quitter.";
+     annonce(erreur,true);toast(erreur);return;
+   }
+   if((capsule?window.__saveTimer:timer)!=null)return;
+   modification=false;
+   annonce((supprimer?"Brouillon effacé. ":"Brouillon enregistré dans ton espace. ")+rappel);
+   if(confirmation)toast("Brouillon enregistré dans ton espace.");
+   confirmation=false;envoyer("propre");
+ }
+ port.onmessage=({data})=>{
+   if(!data||depart)return;
+   if(data.type==="saved"){reponse(data.ok===true);return}
+   if(data.type==="erreur"&&!ouvert){bloquer("Accès au brouillon impossible. Rouvre cette activité depuis ton Espace élève.");return}
+   if(data.type!=="charger"||ouvert)return;
+   clearTimeout(delai);
+   try{
+    const brut=valider(data.valeur);
+    identite={nom:data.nom,prenom:data.prenom,classe:data.classe};
+    document.querySelectorAll("[data-key]").forEach(el=>{el.value=""});
+    restore(brut);
+    appliquerIdentite();
+    if(piece)choixBureau();
+    ouvert=true;document.body.inert=false;
+    annonce((brut?"Brouillon retrouvé. ":"Le brouillon s’enregistre dans ton espace. ")+rappel);
+    envoyer("pret");
+   }catch{
+    bloquer("Brouillon illisible. Il reste intact. Demande à M. Weens de vérifier ton accès.");
+    envoyer("erreur");
+   }
+ };
+ window.addEventListener("pagehide",()=>{
+   depart=true;
+   if(ouvert&&!effacement&&(capsule?window.__saveTimer:timer)!=null)enregistrer(false);
+   document.body.hidden=true;
+ });
+ window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
+ parent.postMessage({type:"carnet-pret",chemin:attendu},origine,[port2]);
+ return {signaler,enregistrer,effacer};
+}
+
+
 const STORE="gnothi_capsule_v8";
 const APPS_SCRIPT_URL="https://script.google.com/macros/s/AKfycby3Uk0nYPuJUWV4S7_uWq3ZdigZ2d8b810GOnvS_9cKDIVxNN8vPTj0Hxpk1UMv-_dr/exec";
 const state={fields:{},images:{}};
@@ -215,9 +361,9 @@ function collect(){
 function draftMessage(text){
   document.getElementById("draftNotice").textContent=text;
 }
-function restore(){
+function restore(distant){
   try{
-    const saved=JSON.parse(localStorage.getItem(STORE)||'{}');
+    const saved=JSON.parse((espaceEleve?distant:localStorage.getItem(STORE))||'{}');
     if(saved&&typeof saved==="object"){
       state.fields=saved.fields&&typeof saved.fields==="object"&&!Array.isArray(saved.fields)?saved.fields:{};
       state.images=saved.images&&typeof saved.images==="object"&&!Array.isArray(saved.images)?saved.images:{};
@@ -235,6 +381,7 @@ function restore(){
   });
 }
 function saveNow(showToast=false){
+  if(espaceEleve)return liaison?.enregistrer(showToast);
   collect();
   if(draftReadFailed){
     draftMessage("⚠ L’ancien brouillon est illisible et reste conservé sans modification. Télécharge une copie de ce travail avant de fermer la page ; l’envoi et l’impression restent disponibles.");
@@ -254,7 +401,7 @@ function saveNow(showToast=false){
     return false;
   }
 }
-document.addEventListener("input",e=>{if(e.target.matches("[data-key]")){clearTimeout(window.__saveTimer);window.__saveTimer=setTimeout(()=>saveNow(false),350)}});
+document.addEventListener("input",e=>{if(e.target.matches("[data-key]")){liaison?.signaler();clearTimeout(window.__saveTimer);window.__saveTimer=setTimeout(()=>saveNow(false),350)}});
 
 function photoBusy(){
   if(!pendingImages) return false;
@@ -317,7 +464,7 @@ document.addEventListener("change",async e=>{
     const img=zone.querySelector("img");
     if(img){img.src=src;zone.classList.add("has-image");}
     const saved=saveNow(false);
-    toast(saved?"✓ Photo préparée et enregistrée":"✓ Photo ajoutée — télécharge une copie de secours");
+    toast(espaceEleve?"Photo préparée. Sauvegarde en cours…":saved?"✓ Photo préparée et enregistrée":"✓ Photo ajoutée — télécharge une copie de secours");
   }catch(e){
     if(imageVersions.get(input)===version) toast("Photo non ajoutée. Essaie une image JPEG ou PNG ; l’ancienne photo est conservée.");
   }finally{
@@ -625,7 +772,11 @@ async function sendToDrive(){
   }
 }
 
+const liaison=espaceEleve?relierBrouillon():null;
+if(!espaceEleve){
 restore();
+
+}
 </script>
 </body>
 </html>
