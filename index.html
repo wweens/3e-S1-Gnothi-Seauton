@@ -190,6 +190,32 @@ main::before{content:"";position:absolute;inset:-20px -8px -50px;z-index:-1;back
 @media print{.session .session-head{display:block}}
 
 </style>
+<script id="seance-demandee">
+(() => {
+  const valeurs = new URLSearchParams(location.search).getAll('module');
+  if (valeurs.length !== 1 || !/^[1-9]\d?$/.test(valeurs[0]) || Number(valeurs[0]) > 8) return;
+  document.documentElement.dataset.seance = 's1s' + valeurs[0];
+})();
+</script>
+<style id="une-seance">
+html[data-seance] body > :not(main,.page-bg,.toast,script,style),
+html[data-seance] main > :not(.session),
+html[data-seance="s1s1"] main .session:not(#s1s1),
+html[data-seance="s1s2"] main .session:not(#s1s2),
+html[data-seance="s1s3"] main .session:not(#s1s3),
+html[data-seance="s1s4"] main .session:not(#s1s4),
+html[data-seance="s1s5"] main .session:not(#s1s5),
+html[data-seance="s1s6"] main .session:not(#s1s6),
+html[data-seance="s1s7"] main .session:not(#s1s7),
+html[data-seance="s1s8"] main .session:not(#s1s8) { display:none !important }
+html[data-seance] body main {
+  width:100%; max-width:1190px; margin:0 auto; padding:clamp(6px,1.4vw,16px);
+  box-sizing:border-box;
+}
+html[data-seance] main .session { margin:0; scroll-margin-top:0; min-width:0 }
+html[data-seance] .session-head, html[data-seance] .session-body { overflow-wrap:anywhere }
+
+</style>
 </head><body>
 <div class="topbar"><div class="topbar-inner"><div class="brand brand-spaced"><span class="brand-seq">S1 Gnôthi Seauton</span><span class="brand-level">Français 3e</span><span class="top-author">M. Weens</span></div><div class="spacer"></div><button class="iconbtn" onclick="openModal('searchModal')">⌕ Rechercher</button><a class="iconbtn" href="bibliographie.html" target="_blank" title="Bibliographie">📚</a></div></div>
 <header class="hero"><div class="hero-content"><div class="eyebrow">Séquence 1 • S’interroger sur soi et construire son rapport au monde</div><h1>Gnôthi Seauton</h1><h2>Connais-toi toi-même.</h2><p>Une séquence consacrée aux écritures de soi : se connaître, se raconter, se justifier, témoigner, se souvenir — et comprendre comment les mots construisent l’image que nous donnons de nous-mêmes.</p><div class="hero-actions"><a class="btn primary" href="#parcours">Commencer la séquence ↓</a><a class="btn secondary" href="S1-Gnothi-Seauton-sequence-complete.pdf" download="S1-Gnothi-Seauton-sequence-complete.pdf">📄 Document complet</a><a class="btn secondary" href="https://wweens.github.io/3e-S1-Bibliographie/" rel="noopener" target="_blank">📚 Ouvrir la bibliographie</a><a class="btn secondary" href="capsule.html" target="_blank">⏳ Capsule temporelle</a></div></div></header>
@@ -478,9 +504,9 @@ Et le soir, lorsque je suis couchée et que je termine ma prière par ces mots :
 <div class="modal" id="toolsModal"><div class="modal-card"><button class="modal-close" onclick="closeModal('toolsModal')">×</button><h2>Outils</h2><p>Les réponses que tu saisis sont enregistrées uniquement sur cet appareil, dans ton navigateur.</p><button class="btn soft" id="resetBtn">Effacer mes réponses et ma progression</button><p style="margin-top:20px"><a class="btn soft" href="https://wweens.github.io/3e-S1-Bibliographie/" rel="noopener" target="_blank">Ouvrir la bibliographie interactive</a></p><p style="margin-top:10px"><a class="btn soft" href="capsule.html" target="_blank">Ouvrir la capsule temporelle</a></p></div></div>
 <script>
 const KEY='gnothi-seauton-v2';
-let state={answers:{},done:{}};try{state=JSON.parse(localStorage.getItem(KEY))||state}catch(e){}
-function save(){localStorage.setItem(KEY,JSON.stringify(state));updateProgress()}
-document.querySelectorAll('[data-save]').forEach(el=>{const k=el.dataset.save;if(state.answers[k]!=null)el.value=state.answers[k];el.addEventListener('input',()=>{state.answers[k]=el.value;save()})});
+let state={answers:{},done:{}};if(!document.documentElement.dataset.seance)try{state=JSON.parse(localStorage.getItem(KEY))||state}catch(e){}
+function save(){if(document.documentElement.dataset.seance)return;localStorage.setItem(KEY,JSON.stringify(state));updateProgress()}
+if(!document.documentElement.dataset.seance)document.querySelectorAll('[data-save]').forEach(el=>{const k=el.dataset.save;if(state.answers[k]!=null)el.value=state.answers[k];el.addEventListener('input',()=>{state.answers[k]=el.value;save()})});
 function updateProgress(){let n=0;document.querySelectorAll('[data-nav]').forEach(a=>{const id=a.dataset.nav;const d=!!state.done[id];a.classList.toggle('done',d);if(d)n++});document.getElementById('progresscount').textContent=n;document.getElementById('progressbar').style.width=(n/8*100)+'%'}
 const obs=new IntersectionObserver(entries=>{entries.forEach(e=>{if(e.isIntersecting&&e.intersectionRatio>.35){const id=e.target.dataset.session;if(id&&!state.done[id]){state.done[id]=true;save()}}})},{threshold:[.35]});document.querySelectorAll('[data-session]').forEach(s=>obs.observe(s));updateProgress();
 function openModal(id){document.getElementById(id).classList.add('open')}function closeModal(id){document.getElementById(id).classList.remove('open')}
@@ -525,4 +551,22 @@ document.querySelectorAll('[data-shuffle-flips]').forEach(btn=>btn.addEventListe
   cards.forEach(card=>grid.appendChild(card));
   updateValueSet(set);
 }));
-</script></body></html>
+</script><script id="afficher-seance">
+(() => {
+  const id = document.documentElement.dataset.seance;
+  if (!id) return;
+  const seance = document.getElementById(id);
+  if (!seance || !seance.classList.contains('session')) {
+    delete document.documentElement.dataset.seance;
+    return;
+  }
+  // Les exercices sont maintenant initialisés. Conserver les références de progression.
+  document.querySelectorAll('main .session').forEach(s => {if (s !== seance) s.remove()});
+  const h = seance.querySelector('.session-head h2, .session-head h3');
+  if (h) {
+    document.title = h.textContent.trim() + ' · M. Weens';
+    document.querySelector('main').setAttribute('aria-label',h.textContent.trim());
+  }
+})();
+</script>
+</body></html>
